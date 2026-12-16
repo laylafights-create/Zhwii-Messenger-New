@@ -4,6 +4,8 @@
 
 ### New
 
+- Fixed a thick `Text animation` cursor covering the letters next to it. The letters are drawn over the cursor and its glow now, so they stay readable at any thickness.
+
 - `Text animation` cursor can take several colors now. Next to the single colors in the color strip there are five multi-color cursors: Rainbow (its hues keep shifting), Sunset, Ocean, Aurora and Neon (`Cầu vồng`, `Hoàng hôn`, `Đại dương`, `Cực quang`, `Neon` in Vietnamese). Picking a single color goes back to one color.
 - A thick `Text animation` cursor now grows to the left only. It used to widen evenly on both sides, so its right half covered the letter after it.
 - `Cursor brightness` over 100% is tuned: the middle of the cursor turns paler by up to 45% (was 70%) so it keeps its color on a light box, and the glow round it takes more of the cursor's own color and gets stronger as you go up.

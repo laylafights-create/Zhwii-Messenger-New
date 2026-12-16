@@ -621,6 +621,18 @@ public final class TextAnimation {
                 dot.setColor(withAlpha(bright(base), blink));
                 canvas.drawRoundRect(pill, round, round, dot);
             }
+            // The cursor is drawn over the box, but Android's own cursor sits under the letters. Put the letters back on
+            // top of it (and of its glow), so a thick cursor never hides the text it passes.
+            Layout layout = edit.getLayout();
+            if (layout != null) {
+                float pad = glow > 0f && Build.VERSION.SDK_INT >= 28 ? (14f + 3f) * density : 1f;
+                float[] origin = origin();
+                canvas.save();
+                canvas.clipRect(pill.left - pad, pill.top - pad, pill.right + pad, pill.bottom + pad);
+                canvas.translate(origin[0], origin[1]);
+                layout.draw(canvas);
+                canvas.restore();
+            }
         }
 
         /** The combo as a small count, like x4, just after the cursor on the text's baseline. It grows and brightens with the combo. */
