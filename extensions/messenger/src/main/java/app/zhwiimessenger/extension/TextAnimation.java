@@ -323,10 +323,9 @@ public final class TextAnimation {
         private int combo, fadedCombo;
         private long lastHit, popAt, endedAt;
         private boolean popDown;
-        /** Where the count sits: the text offset of the last key, and its place there. It stays put when the cursor moves. */
+        /** The text offset of the last key. Moving the cursor away from it ends the combo. */
         private int anchorOffset = -1;
         private boolean anchorPending;
-        private float badgeX, badgeY, badgeHeight;
 
         Field(EditText edit) {
             this.edit = edit;
@@ -536,13 +535,6 @@ public final class TextAnimation {
                     anchorOffset = offset;
                     anchorPending = false;
                 }
-                if (anchorOffset >= 0) {
-                    int at2 = Math.min(anchorOffset, layout.getText().length());
-                    int line2 = layout.getLineForOffset(at2);
-                    badgeX = origin[0] + layout.getPrimaryHorizontal(at2);
-                    badgeY = origin[1] + layout.getLineBaseline(line2) + ascent;
-                    badgeHeight = height;
-                }
                 if (x != targetX || y != targetY || height != targetHeight || !cursorPlaced) {
                     targetX = x;
                     targetY = y;
@@ -636,17 +628,14 @@ public final class TextAnimation {
             }
         }
 
-        /** The combo as a small count, like x4, just after the cursor on the text's baseline. It grows and brightens with the combo. */
+        /**
+         * The combo as a small count, fixed at the right end of the box's text area and in the middle of its height. It
+         * never moves with the cursor or the text. It grows and brightens with the combo.
+         */
         private void drawCount(Canvas canvas, long now) {
             int shown = combo > 0 ? combo : fadedCombo;
             float fade = combo > 0 ? 1f : endedAt > 0 ? 1f - (now - endedAt) / (float) COMBO_FADE_MS : 0f;
-            if (shown < 1 || fade <= 0f || anchorOffset < 0 || !edit.hasWindowFocus() || !edit.isShown()) return;
-            // Hidden once the cursor scrolls out of the box.
-            edit.getLocationInWindow(at);
-            float top = at[1], bottom = top + edit.getHeight();
-            root.getLocationInWindow(at);
-            float middle = badgeY + badgeHeight / 2f;
-            if (middle < top - at[1] || middle > bottom - at[1]) return;
+            if (shown < 1 || fade <= 0f || !edit.hasWindowFocus() || !edit.isShown()) return;
             badgeText.setTextSize(edit.getTextSize() * 0.7f * comboSize() / 100f);
             // Glows in the cursor's color, with a paler middle so the digits stay readable.
             int glow = cursorColor(edit.getCurrentTextColor());
@@ -654,24 +643,19 @@ public final class TextAnimation {
             badgeText.setShadowLayer(8f * density, 0f, 0f, withAlpha(glow, fade));
             String label = "\u00d7" + shown;
             float width = badgeText.measureText(label);
-            // Stays inside the box's own text area, so it never lands on a button that sits at the box's edge
-            // (the search icon, the send button). Reading the edge needs the box's place in the overlay.
+            // Stays inside the box's own text area, so it never lands on a button at the box's edge (the search icon).
             edit.getLocationInWindow(at);
             float boxLeft = at[0], boxTop = at[1];
             root.getLocationInWindow(at);
             boxLeft -= at[0];
             boxTop -= at[1];
             float limit = Math.min(root.getWidth(), boxLeft + edit.getWidth() - edit.getTotalPaddingRight()) - 4f * density;
-            float wanted = badgeX + 10f * density + 2f * widthSteps() * 0.25f * density;
-            float left = countLeft(wanted, width, limit, boxLeft + edit.getTotalPaddingLeft());
-            // Centred on the cursor, which sits in the middle of the line.
-            float baseline = badgeY + badgeHeight / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
-            // No room beside the cursor: it rides just above it instead of covering the box's buttons.
-            if (left < wanted) baseline = Math.max(boxTop + badgeText.getTextSize(), badgeY + badgeHeight * 0.1f);
+            float left = Math.max(boxLeft + edit.getTotalPaddingLeft(), limit - width);
+            float baseline = boxTop + edit.getHeight() / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
             float settle = combo > 0 ? 1f - easeOut(Math.min(1f, (now - popAt) / 180f)) : 0f;
             float pop = popDown ? 1f - 0.15f * settle : 1f + 0.15f * settle;
             canvas.save();
-            canvas.scale(pop, pop, left, baseline);
+            canvas.scale(pop, pop, left + width, baseline);
             canvas.drawText(label, left, baseline, badgeText);
             canvas.restore();
         }

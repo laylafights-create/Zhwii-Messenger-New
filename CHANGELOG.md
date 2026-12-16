@@ -4,6 +4,10 @@
 
 ### New
 
+- The `Text animation` combo count now stays in one place: the right end of the message box, in the middle of its height. It no longer moves with the cursor or the text, and it pops in place on each key.
+
+- Fixed the `Text animation` combo count jumping to another place when the text wrapped or the cursor neared the right edge. It glides along with the cursor again and stays on the cursor's line.
+
 - The `Text animation` cursor now stands just behind the last letter and grows to the right when it is thick, instead of sitting on the letter. The combo count moves out of its way too.
 
 - Fixed a thick `Text animation` cursor covering the letters next to it. The letters are drawn over the cursor and its glow now, so they stay readable at any thickness.
