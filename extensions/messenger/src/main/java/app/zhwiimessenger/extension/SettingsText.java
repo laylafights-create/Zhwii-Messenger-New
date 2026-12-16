@@ -487,6 +487,11 @@ final class SettingsText {
         ENGLISH.put("text_animation_width_value", "%1$s dp");
         ENGLISH.put("text_animation_brightness", "Cursor brightness");
         ENGLISH.put("text_animation_brightness_value", "%1$d%%");
+        ENGLISH.put("text_animation_gradient_rainbow", "Rainbow (shifting)");
+        ENGLISH.put("text_animation_gradient_sunset", "Sunset");
+        ENGLISH.put("text_animation_gradient_ocean", "Ocean");
+        ENGLISH.put("text_animation_gradient_aurora", "Aurora");
+        ENGLISH.put("text_animation_gradient_neon", "Neon");
         ENGLISH.put("text_animation_combo_size", "Combo size");
         ENGLISH.put("text_animation_combo_size_value", "%1$d%%");
         ENGLISH.put("text_animation_color", "Cursor color");

@@ -4,6 +4,12 @@
 
 ### New
 
+- `Text animation` cursor can take several colors now. Next to the single colors in the color strip there are five multi-color cursors: Rainbow (its hues keep shifting), Sunset, Ocean, Aurora and Neon (`Cầu vồng`, `Hoàng hôn`, `Đại dương`, `Cực quang`, `Neon` in Vietnamese). Picking a single color goes back to one color.
+- A thick `Text animation` cursor now grows to the left only. It used to widen evenly on both sides, so its right half covered the letter after it.
+- `Cursor brightness` over 100% is tuned: the middle of the cursor turns paler by up to 45% (was 70%) so it keeps its color on a light box, and the glow round it takes more of the cursor's own color and gets stronger as you go up.
+
+- Removed the dark dust `Text animation` scattered when you deleted letters. Deleted letters now simply go.
+
 - `Text animation` has a `Combo size` slider (`Kích thước combo` in Vietnamese), from 50% to 250% of the count's normal size (100% is as before). It sits under the combo switch and shows on the next thing you type.
 
 - Fixed `Cursor brightness` in `Text animation` only ever making the cursor fainter. Over 100% the cursor now truly lights up: a soft glow of its own color spreads round it and grows with the slider, and its middle goes paler (up to 70% toward white at 150%). Under 100% it still fades.
@@ -33,7 +39,7 @@
 - Fixed the `Chat menu` section in settings not opening when tapped.
 - `Floating message box` is a new switch under `Translucent chat bars`, and it starts off. The message box becomes a rounded glass capsule floating over the messages.
 - `Hide the like button` is a new patch, off unless picked while patching. It takes the thumbs up off the message box.
-- `Text animation` is a new switch under Conversations, and it starts off. Typed letters drop in from above out of a blur, deleted ones drift off as fine dust, and a rounded cursor in your theme's colour glides along and stretches as it moves.
+- `Text animation` is a new switch under Conversations, and it starts off. Typed letters drop in from above out of a blur, and a rounded cursor in your theme's colour glides along and stretches as it moves.
 
 ### Checks
 

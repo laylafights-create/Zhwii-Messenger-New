@@ -7,6 +7,8 @@ import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -32,11 +34,10 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.WeakHashMap;
 
 /**
- * Animates typing: new letters drop in from above out of a blur, deleted ones drift off and break into fine dust, and a
+ * Animates typing: new letters drop in from above out of a blur, a
  * pill-shaped cursor in the theme's colour glides after the text, stretching as it travels. Typing fast builds a combo: a small
  * count like x4 sits just after the cursor, pops on each key, stays small and faint, and fades once typing
  * stops. It needs no dex hook. It follows focus on Messenger's own screens and works on any EditText there, except
@@ -49,17 +50,23 @@ public final class TextAnimation {
     static final long STAGGER_MS = 18;
     /** A long paste finishes starting all its letters within this long. */
     static final long MAX_STAGGER_MS = 350;
-    static final long DUST_MS = 900;
     static final int MAX_APPEAR = 80;
-    static final int MAX_GHOSTS = 60;
-    static final int DUST_PER_GLYPH = 14;
-    static final int MAX_DUST = 900;
     /** Used only when the theme's colour can't be read. */
     static final int CURSOR_COLOR = 0xFF0084FF;
     /** The cursor's saved thickness, in half dp (5 is 2.5 dp), and its saved color. No color saved means the theme's accent. */
     static final String WIDTH = "text_animation_width";
     static final String COLOR = "text_animation_color";
     static final int WIDTH_MIN = 1, WIDTH_MAX = 16, WIDTH_DEFAULT = 11;
+    /** A saved multi-color cursor: the index of one of GRADIENTS, or none. The first one keeps shifting its hues. */
+    static final String GRADIENT = "text_animation_gradient";
+    static final int[][] GRADIENTS = {
+        {0xFFFF2D75, 0xFFFFB300, 0xFF00E676, 0xFF00B0FF, 0xFF7C4DFF},
+        {0xFFFFB300, 0xFFFF6D00, 0xFFFF2D75, 0xFF7B61FF},
+        {0xFF00E5FF, 0xFF0084FF, 0xFF7C4DFF},
+        {0xFF00E676, 0xFF00E5FF, 0xFFD500F9},
+        {0xFFFF00E5, 0xFFFF6D00, 0xFF00E5FF},
+    };
+    static final String[] GRADIENT_NAMES = {"rainbow", "sunset", "ocean", "aurora", "neon"};
     /** The cursor's saved brightness in percent: below 100 it fades toward the box, above 100 it turns paler. */
     static final String BRIGHTNESS = "text_animation_brightness";
     static final int BRIGHTNESS_MIN = 20, BRIGHTNESS_MAX = 150, BRIGHTNESS_DEFAULT = 100;
@@ -159,12 +166,12 @@ public final class TextAnimation {
         return Math.max(0f, Math.min(1f, (brightness() - 100) / 50f));
     }
 
-    /** The cursor's color at the saved brightness: fainter under 100%, up to 70% toward white at 150% (it also glows, see draw). */
+    /** The cursor's color at the saved brightness: fainter under 100%, up to 45% toward white at 150% (it also glows, see draw). */
     static int bright(int color) {
         int percent = brightness();
         if (percent == 100) return color;
         if (percent < 100) return withAlpha(color, percent / 100f);
-        return blend(color, Color.WHITE, (percent - 100) / 50f * 0.7f);
+        return blend(color, Color.WHITE, (percent - 100) / 50f * 0.45f);
     }
 
     /** The color the person picked, or null for the theme's accent. */
@@ -173,7 +180,24 @@ public final class TextAnimation {
         return prefs != null && prefs.contains(COLOR) ? prefs.getInt(COLOR, CURSOR_COLOR) : null;
     }
 
+    /** The saved multi-color choice, or -1 for a single color. */
+    static int gradientIndex() {
+        android.content.SharedPreferences prefs = Settings.preferences;
+        int index = prefs == null ? -1 : prefs.getInt(GRADIENT, -1);
+        return index >= 0 && index < GRADIENTS.length ? index : -1;
+    }
+
+    /** The colors of a multi-color cursor from top to bottom, at this moment. The first set keeps shifting. */
+    static int[] gradientColors(int index, long now) {
+        if (index != 0) return GRADIENTS[index];
+        int[] colors = new int[GRADIENTS[0].length];
+        for (int i = 0; i < colors.length; i++) colors[i] = Color.HSVToColor(new float[] {(now / 10 + i * 55) % 360, 0.8f, 1f});
+        return colors;
+    }
+
     static int cursorColor(int textColor) {
+        int gradient = gradientIndex();
+        if (gradient >= 0) return GRADIENTS[gradient][GRADIENTS[gradient].length / 2];
         Integer picked = pickedColor();
         if (picked != null) return picked;
         return accentColor(textColor);
@@ -272,19 +296,7 @@ public final class TextAnimation {
         }
     }
 
-    /** A deleted letter fading where it was, in the overlay's coordinates. */
-    private static final class Ghost {
-        String text;
-        float x, baseline, width, top, bottom;
-        long born;
-    }
-
-    private static final class Dust {
-        float x, y, vx, vy, radius;
-        long born;
-    }
-
-    /** One text box: watches its text, and draws the cursor and the dust over the whole window so nothing clips them. */
+    /** One text box: watches its text, and draws the cursor over the whole window so nothing clips them. */
     private static final class Field extends Drawable implements TextWatcher, View.OnAttachStateChangeListener,
             ViewTreeObserver.OnPreDrawListener, Choreographer.FrameCallback {
         private final EditText edit;
@@ -293,15 +305,11 @@ public final class TextAnimation {
         private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF haloRect = new RectF();
         private float haloRadius = -1f;
-        private final Random random = new Random();
-        private final List<Dust> dust = new ArrayList<>();
         private final List<Appear> appearing = new ArrayList<>();
-        private final List<Ghost> pending = new ArrayList<>();
         private final TextPaint badgeText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pill = new RectF();
         private final int[] at = new int[2];
         private CharSequence before = "";
-        private TextPaint ghostPaint;
         private View root;
         private ViewTreeObserver observer;
         private Drawable stockCursor;
@@ -359,8 +367,6 @@ public final class TextAnimation {
             Editable text = edit.getText();
             for (Appear span : appearing) text.removeSpan(span);
             appearing.clear();
-            dust.clear();
-            pending.clear();
             combo = fadedCombo = 0;
             lastHit = popAt = endedAt = 0;
             popDown = false;
@@ -390,37 +396,7 @@ public final class TextAnimation {
         }
 
         @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            try {
-                pending.clear();
-                before = s.subSequence(start, start + count).toString();
-                if (count == 0 || !animating() || !on()) return;
-                Layout layout = edit.getLayout();
-                float[] origin = origin();
-                ghostPaint = new TextPaint(edit.getPaint());
-                ghostPaint.setColor(edit.getCurrentTextColor());
-                float low = edit.getScrollY(), high = low + edit.getHeight();
-                for (int i = start, next; i < start + count && pending.size() < MAX_GHOSTS; i = next) {
-                    next = i + Character.charCount(Character.codePointAt(s, i));
-                    if (i >= layout.getText().length()) break;
-                    int line = layout.getLineForOffset(i);
-                    if (layout.getLineBottom(line) < low || layout.getLineTop(line) > high) continue;
-                    Ghost ghost = new Ghost();
-                    ghost.text = s.subSequence(i, Math.min(next, s.length())).toString();
-                    ghost.width = ghostPaint.measureText(ghost.text);
-                    float x = layout.getPrimaryHorizontal(i);
-                    if (layout.isRtlCharAt(i)) x -= ghost.width;
-                    ghost.x = origin[0] + x;
-                    ghost.baseline = origin[1] + layout.getLineBaseline(line);
-                    ghost.top = origin[1] + layout.getLineTop(line);
-                    ghost.bottom = origin[1] + layout.getLineBottom(line);
-                    // Remembers its place in the replaced piece, so letters the keyboard only rewrote can be skipped.
-                    ghost.born = i - start;
-                    pending.add(ghost);
-                }
-            } catch (RuntimeException error) {
-                pending.clear();
-                Settings.hookFailed(KEY, "Can't animate deleted text", error);
-            }
+            before = s.subSequence(start, start + count).toString();
         }
 
         @Override public void onTextChanged(CharSequence s, int start, int removed, int added) {
@@ -429,11 +405,6 @@ public final class TextAnimation {
                 int[] kept = kept(before, s.subSequence(start, start + added));
                 long now = SystemClock.uptimeMillis();
                 movedAt = now;
-                for (Ghost ghost : pending) {
-                    long place = ghost.born;
-                    if (place < kept[0] || place >= removed - kept[1]) continue;
-                    scatter(ghost, now);
-                }
                 int from = start + kept[0], to = start + added - kept[1];
                 if (to > from && s instanceof Editable) appear((Editable) s, from, to, now);
                 // Letters really gone, not just rewritten by the keyboard.
@@ -445,8 +416,6 @@ public final class TextAnimation {
                 schedule(0);
             } catch (RuntimeException error) {
                 Settings.hookFailed(KEY, "Can't animate typed text", error);
-            } finally {
-                pending.clear();
             }
         }
 
@@ -485,21 +454,6 @@ public final class TextAnimation {
             anchorPending = true;
         }
 
-        private void scatter(Ghost ghost, long now) {
-            if (ghost.text.trim().isEmpty()) return;
-            for (int i = 0; i < DUST_PER_GLYPH && dust.size() < MAX_DUST; i++) {
-                Dust grain = new Dust();
-                grain.x = ghost.x + random.nextFloat() * ghost.width;
-                grain.y = ghost.top + (0.2f + 0.6f * random.nextFloat()) * (ghost.bottom - ghost.top);
-                // Speeds are in dp a second: a fine spray that drifts to the right and spreads up and down.
-                grain.vx = (random.nextFloat() * 120f - 45f) * density;
-                grain.vy = (random.nextFloat() * 110f - 55f) * density;
-                grain.radius = (0.35f + 0.65f * random.nextFloat()) * density;
-                grain.born = now;
-                dust.add(grain);
-            }
-        }
-
         @Override public void doFrame(long frameTimeNanos) {
             scheduled = false;
             try {
@@ -522,7 +476,6 @@ public final class TextAnimation {
                         text.setSpan(span, start, end, Editable.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                 }
-                dust.removeIf(grain -> now - grain.born >= DUST_MS);
                 if (combo > 0 && !anchorPending && anchorOffset >= 0
                         && (edit.getSelectionStart() != anchorOffset || edit.getSelectionEnd() != anchorOffset)) {
                     // The cursor was moved by a tap or a drag, not by typing: the count lets go where it stands.
@@ -541,7 +494,7 @@ public final class TextAnimation {
                 invalidateSelf();
                 boolean comboing = combo > 0 || endedAt > 0;
                 // Idle, it only wakes to blink the cursor.
-                schedule(gliding || comboing || !appearing.isEmpty() || !dust.isEmpty() ? 0 : 33);
+                schedule(gliding || comboing || !appearing.isEmpty() ? 0 : 33);
             } catch (RuntimeException error) {
                 Settings.hookFailed(KEY, "Can't draw the text animation", error);
                 stop();
@@ -612,14 +565,6 @@ public final class TextAnimation {
         @Override public void draw(Canvas canvas) {
             if (!running) return;
             long now = SystemClock.uptimeMillis();
-            int ink = edit.getCurrentTextColor();
-            for (Dust grain : dust) {
-                float t = Math.max(0f, Math.min(1f, (now - grain.born) / (float) DUST_MS));
-                float seconds = (now - grain.born) / 1000f;
-                dot.setColor(withAlpha(ink, 1f - t * t));
-                canvas.drawCircle(grain.x + grain.vx * seconds, grain.y + grain.vy * seconds,
-                        grain.radius * (1f - 0.4f * t), dot);
-            }
             drawCount(canvas, now);
             if (!ownCursor || !cursorPlaced || !edit.isCursorVisible() || !edit.hasWindowFocus() || !edit.isShown()
                     || edit.getSelectionStart() != edit.getSelectionEnd()) return;
@@ -644,7 +589,9 @@ public final class TextAnimation {
             } else {
                 halfTall += 5f * density * travel;
             }
-            pill.set(centerX - halfWide, centerY - halfTall, centerX + halfWide, centerY + halfTall);
+            // A thick cursor grows to the left only, so it never covers the letter after it.
+            float right = centerX + Math.min(halfWide, 1.25f * density);
+            pill.set(right - 2f * halfWide, centerY - halfTall, right, centerY + halfTall);
             int base = cursorColor(edit.getCurrentTextColor());
             float glow = glowShare();
             if (glow > 0f && Build.VERSION.SDK_INT >= 28) {
@@ -654,16 +601,26 @@ public final class TextAnimation {
                     halo.setMaskFilter(new BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL));
                     haloRadius = radius;
                 }
-                halo.setColor(withAlpha(base, blink * (0.45f + 0.55f * glow)));
+                halo.setColor(withAlpha(blend(base, Color.WHITE, 0.25f * glow), blink * (0.5f + 0.5f * glow)));
                 float grow = (1f + 2.5f * glow) * density;
                 haloRect.set(pill.left - grow, pill.top - grow, pill.right + grow, pill.bottom + grow);
                 float haloRound = Math.min(haloRect.width(), haloRect.height()) / 2f;
                 canvas.drawRoundRect(haloRect, haloRound, haloRound, halo);
                 if (glow > 0.5f) canvas.drawRoundRect(haloRect, haloRound, haloRound, halo);
             }
-            dot.setColor(withAlpha(bright(base), blink));
             float round = Math.min(halfWide, halfTall);
-            canvas.drawRoundRect(pill, round, round, dot);
+            int gradient = gradientIndex();
+            if (gradient >= 0) {
+                int[] colors = gradientColors(gradient, now).clone();
+                for (int i = 0; i < colors.length; i++) colors[i] = bright(colors[i]);
+                dot.setShader(new LinearGradient(0f, pill.top, 0f, pill.bottom, colors, null, Shader.TileMode.CLAMP));
+                dot.setColor(withAlpha(Color.WHITE, blink));
+                canvas.drawRoundRect(pill, round, round, dot);
+                dot.setShader(null);
+            } else {
+                dot.setColor(withAlpha(bright(base), blink));
+                canvas.drawRoundRect(pill, round, round, dot);
+            }
         }
 
         /** The combo as a small count, like x4, just after the cursor on the text's baseline. It grows and brightens with the combo. */

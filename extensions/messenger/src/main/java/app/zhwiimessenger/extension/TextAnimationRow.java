@@ -24,6 +24,7 @@ final class TextAnimationRow {
     private final SettingsActivity page;
     private final List<View> swatches = new ArrayList<>();
     private final List<Integer> swatchColors = new ArrayList<>();
+    private final List<Integer> swatchGradients = new ArrayList<>();
     private TextView widthLabel;
     private TextView brightLabel;
     private TextView sizeLabel;
@@ -79,10 +80,13 @@ final class TextAnimationRow {
         LinearLayout row = ui.row();
         swatches.clear();
         swatchColors.clear();
+        swatchGradients.clear();
         addSwatch(row, null, text.get("text_animation_color_own"));
         addSwatch(row, 0xFFFFFFFF, text.get("home_header_color_white"));
         for (int i = 0; i < ThemeColors.ACCENTS.length; i++)
             addSwatch(row, ThemeColors.ACCENTS[i], text.get("theme_accent_" + ThemeColors.ACCENT_NAMES[i]));
+        for (int i = 0; i < TextAnimation.GRADIENTS.length; i++)
+            addGradient(row, i, text.get("text_animation_gradient_" + TextAnimation.GRADIENT_NAMES[i]));
         HorizontalScrollView strip = new HorizontalScrollView(page);
         strip.setHorizontalScrollBarEnabled(false);
         strip.addView(row);
@@ -148,11 +152,33 @@ final class TextAnimationRow {
         row.addView(swatch, new LinearLayout.LayoutParams(size, size));
         swatches.add(swatch);
         swatchColors.add(color);
+        swatchGradients.add(-1);
+    }
+
+    /** A swatch for one of the multi-color cursors. */
+    private void addGradient(LinearLayout row, int index, String name) {
+        SettingsUi ui = page.ui;
+        View swatch = new View(page);
+        swatch.setTag(TextAnimation.GRADIENT + "_" + TextAnimation.GRADIENT_NAMES[index]);
+        swatch.setContentDescription(name);
+        swatch.setOnClickListener(view -> pickGradient(index));
+        int size = ui.dp(36 + 2 * ThemeColors.DOT_INSET);
+        row.addView(swatch, new LinearLayout.LayoutParams(size, size));
+        swatches.add(swatch);
+        swatchColors.add(null);
+        swatchGradients.add(index);
+    }
+
+    private void pickGradient(int index) {
+        if (Settings.preferences == null) return;
+        Settings.preferences.edit().remove(TextAnimation.COLOR).putInt(TextAnimation.GRADIENT, index).apply();
+        showColor();
     }
 
     private void pickColor(Integer color) {
         if (Settings.preferences == null) return;
         android.content.SharedPreferences.Editor edit = Settings.preferences.edit();
+        edit.remove(TextAnimation.GRADIENT);
         if (color == null) edit.remove(TextAnimation.COLOR);
         else edit.putInt(TextAnimation.COLOR, color | 0xFF000000);
         edit.apply();
@@ -162,11 +188,16 @@ final class TextAnimationRow {
     private void showColor() {
         SettingsUi ui = page.ui;
         Integer picked = TextAnimation.pickedColor();
+        int chosen = TextAnimation.gradientIndex();
         for (int i = 0; i < swatches.size(); i++) {
             Integer color = swatchColors.get(i);
-            boolean on = Objects.equals(color, picked);
+            int gradient = swatchGradients.get(i);
+            boolean on = gradient >= 0 ? gradient == chosen : chosen < 0 && Objects.equals(color, picked);
             GradientDrawable dot = ui.shape(color == null ? HomeHeader.MESSENGER_BLUE : color, 0, 10);
-            if (color == null) {
+            if (gradient >= 0) {
+                dot.setOrientation(GradientDrawable.Orientation.TL_BR);
+                dot.setColors(TextAnimation.GRADIENTS[gradient]);
+            } else if (color == null) {
                 dot.setOrientation(GradientDrawable.Orientation.TL_BR);
                 dot.setColors(new int[] {HomeHeader.MESSENGER_BLUE, 0xFF7B61FF, 0xFFE1306C});
             }

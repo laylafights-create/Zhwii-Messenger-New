@@ -10,6 +10,11 @@ text_animation_width	Độ dày con trỏ
 text_animation_width_value	%1$s dp
 text_animation_brightness	Độ sáng con trỏ
 text_animation_brightness_value	%1$d%%
+text_animation_gradient_rainbow	Cầu vồng (đổi màu)
+text_animation_gradient_sunset	Hoàng hôn
+text_animation_gradient_ocean	Đại dương
+text_animation_gradient_aurora	Cực quang
+text_animation_gradient_neon	Neon
 text_animation_combo_size	Kích thước combo
 text_animation_combo_size_value	%1$d%%
 text_animation_color	Màu con trỏ
