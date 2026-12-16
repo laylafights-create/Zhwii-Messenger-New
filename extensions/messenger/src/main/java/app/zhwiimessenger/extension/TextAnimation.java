@@ -629,33 +629,36 @@ public final class TextAnimation {
         }
 
         /**
-         * The combo as a small count, fixed at the right end of the box's text area and in the middle of its height. It
-         * never moves with the cursor or the text. It grows and brightens with the combo.
+         * The combo as a small, faint count like x5, right behind the cursor on the text's own baseline. It glides with
+         * the cursor, pops a little on each key and fades once typing stops.
          */
         private void drawCount(Canvas canvas, long now) {
             int shown = combo > 0 ? combo : fadedCombo;
             float fade = combo > 0 ? 1f : endedAt > 0 ? 1f - (now - endedAt) / (float) COMBO_FADE_MS : 0f;
-            if (shown < 1 || fade <= 0f || !edit.hasWindowFocus() || !edit.isShown()) return;
-            badgeText.setTextSize(edit.getTextSize() * 0.7f * comboSize() / 100f);
-            // Glows in the cursor's color, with a paler middle so the digits stay readable.
-            int glow = cursorColor(edit.getCurrentTextColor());
-            badgeText.setColor(withAlpha(blend(glow, Color.WHITE, 0.5f), fade));
-            badgeText.setShadowLayer(8f * density, 0f, 0f, withAlpha(glow, fade));
-            String label = "\u00d7" + shown;
-            float width = badgeText.measureText(label);
-            // Stays inside the box's own text area, so it never lands on a button at the box's edge (the search icon).
+            if (shown < 1 || fade <= 0f || !cursorPlaced || !edit.hasWindowFocus() || !edit.isShown()) return;
+            // Hidden once the cursor scrolls out of the box.
             edit.getLocationInWindow(at);
-            float boxLeft = at[0], boxTop = at[1];
+            float top = at[1], bottom = top + edit.getHeight(), boxLeft = at[0];
             root.getLocationInWindow(at);
+            float middle = cursorY + cursorHeight / 2f;
+            if (middle < top - at[1] || middle > bottom - at[1]) return;
             boxLeft -= at[0];
-            boxTop -= at[1];
+            badgeText.setTextSize(edit.getTextSize() * 0.6f * comboSize() / 100f);
+            // Plain and quiet, in the text's own color but faint, with no glow.
+            badgeText.clearShadowLayer();
+            badgeText.setColor(withAlpha(edit.getCurrentTextColor(), 0.5f * fade));
+            String label = "x" + shown;
+            float width = badgeText.measureText(label);
+            // Behind the cursor, whatever its thickness, and never past the box's own text area (the search icon).
+            float behind = cursorX + 1.5f * density + 2f * widthSteps() * 0.25f * density + 6f * density;
             float limit = Math.min(root.getWidth(), boxLeft + edit.getWidth() - edit.getTotalPaddingRight()) - 4f * density;
-            float left = Math.max(boxLeft + edit.getTotalPaddingLeft(), limit - width);
-            float baseline = boxTop + edit.getHeight() / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
+            float left = Math.max(boxLeft + edit.getTotalPaddingLeft(), Math.min(behind, limit - width));
+            // The text's baseline: the cursor's top is the baseline plus the (negative) ascent.
+            float baseline = cursorY - edit.getPaint().ascent();
             float settle = combo > 0 ? 1f - easeOut(Math.min(1f, (now - popAt) / 180f)) : 0f;
-            float pop = popDown ? 1f - 0.15f * settle : 1f + 0.15f * settle;
+            float pop = popDown ? 1f - 0.12f * settle : 1f + 0.12f * settle;
             canvas.save();
-            canvas.scale(pop, pop, left + width, baseline);
+            canvas.scale(pop, pop, left, baseline);
             canvas.drawText(label, left, baseline, badgeText);
             canvas.restore();
         }

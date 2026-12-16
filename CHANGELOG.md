@@ -4,6 +4,8 @@
 
 ### New
 
+- The `Text animation` combo count looks like Telegram's now: a small, faint `x5` (no glow, no colors) right behind the cursor on the text's baseline. It glides with the cursor, pops a little on each key and fades once you stop. Next to a thick cursor it stays clear of it.
+
 - The `Text animation` combo count now stays in one place: the right end of the message box, in the middle of its height. It no longer moves with the cursor or the text, and it pops in place on each key.
 
 - Fixed the `Text animation` combo count jumping to another place when the text wrapped or the cursor neared the right edge. It glides along with the cursor again and stays on the cursor's line.
