@@ -4,6 +4,8 @@
 
 ### New
 
+- The `Text animation` cursor now stands just behind the last letter and grows to the right when it is thick, instead of sitting on the letter. The combo count moves out of its way too.
+
 - Fixed a thick `Text animation` cursor covering the letters next to it. The letters are drawn over the cursor and its glow now, so they stay readable at any thickness.
 
 - `Text animation` cursor can take several colors now. Next to the single colors in the color strip there are five multi-color cursors: Rainbow (its hues keep shifting), Sunset, Ocean, Aurora and Neon (`Cầu vồng`, `Hoàng hôn`, `Đại dương`, `Cực quang`, `Neon` in Vietnamese). Picking a single color goes back to one color.

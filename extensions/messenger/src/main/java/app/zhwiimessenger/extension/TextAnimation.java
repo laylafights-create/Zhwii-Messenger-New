@@ -589,9 +589,10 @@ public final class TextAnimation {
             } else {
                 halfTall += 5f * density * travel;
             }
-            // A thick cursor grows to the left only, so it never covers the letter after it.
-            float right = centerX + Math.min(halfWide, 1.25f * density);
-            pill.set(right - 2f * halfWide, centerY - halfTall, right, centerY + halfTall);
+            // The cursor stands just behind the letters: its left edge is a little past the cursor's place and a thick
+            // one grows to the right, away from the letter before it.
+            float left = centerX + 1.5f * density;
+            pill.set(left, centerY - halfTall, left + 2f * halfWide, centerY + halfTall);
             int base = cursorColor(edit.getCurrentTextColor());
             float glow = glowShare();
             if (glow > 0f && Build.VERSION.SDK_INT >= 28) {
@@ -661,7 +662,7 @@ public final class TextAnimation {
             boxLeft -= at[0];
             boxTop -= at[1];
             float limit = Math.min(root.getWidth(), boxLeft + edit.getWidth() - edit.getTotalPaddingRight()) - 4f * density;
-            float wanted = badgeX + 12f * density;
+            float wanted = badgeX + 10f * density + 2f * widthSteps() * 0.25f * density;
             float left = countLeft(wanted, width, limit, boxLeft + edit.getTotalPaddingLeft());
             // Centred on the cursor, which sits in the middle of the line.
             float baseline = badgeY + badgeHeight / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
