@@ -26,6 +26,7 @@ final class TextAnimationRow {
     private final List<Integer> swatchColors = new ArrayList<>();
     private TextView widthLabel;
     private TextView brightLabel;
+    private TextView sizeLabel;
 
     TextAnimationRow(SettingsActivity page) {
         this.page = page;
@@ -100,6 +101,31 @@ final class TextAnimationRow {
         line.addView(combo, new LinearLayout.LayoutParams(ui.dp(48), -2));
         ui.add(content, line, 12);
         ui.add(content, ui.text(text.get("text_animation_combo_help"), 13, ui.muted, false), 2);
+
+        ui.add(content, ui.text(text.get("text_animation_combo_size"), 14, ui.text, true), 12);
+        sizeLabel = ui.text("", 13, ui.muted, false);
+        ui.add(content, sizeLabel, 2);
+        SeekBar size = new SeekBar(page);
+        size.setTag("text_animation_combo_size_bar");
+        size.setContentDescription(text.get("text_animation_combo_size"));
+        size.setMax(TextAnimation.COMBO_SIZE_MAX - TextAnimation.COMBO_SIZE_MIN);
+        size.setProgress(TextAnimation.comboSize() - TextAnimation.COMBO_SIZE_MIN);
+        showComboSize(TextAnimation.comboSize());
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seek, int progress, boolean fromUser) {
+                int percent = TextAnimation.COMBO_SIZE_MIN + progress;
+                showComboSize(percent);
+                if (fromUser && Settings.preferences != null) Settings.preferences.edit().putInt(TextAnimation.COMBO_SIZE, percent).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seek) {}
+            @Override public void onStopTrackingTouch(SeekBar seek) {}
+        });
+        ui.add(content, size, 2);
+    }
+
+    private void showComboSize(int percent) {
+        if (sizeLabel == null) return;
+        sizeLabel.setText(page.text.get("text_animation_combo_size_value", percent));
     }
 
     private void showWidth(int steps) {

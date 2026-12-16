@@ -62,4 +62,13 @@ public class TextAnimationComboTest {
         assertEquals(0xFF, android.graphics.Color.alpha(TextAnimation.withAlpha(0xFFFF0000, 3f)));
         assertEquals(0, android.graphics.Color.alpha(TextAnimation.withAlpha(0xFFFF0000, -1f)));
     }
+
+    @Test public void countStaysLeftOfTheBoxEdge() {
+        // Room beside the cursor: it goes where it wanted.
+        assertEquals(100f, TextAnimation.countLeft(100f, 40f, 400f, 20f), 0f);
+        // Too close to the edge: pulled back so its right edge meets the limit.
+        assertEquals(360f, TextAnimation.countLeft(390f, 40f, 400f, 20f), 0f);
+        // A box narrower than the count never pushes it before the box's text area.
+        assertEquals(20f, TextAnimation.countLeft(30f, 90f, 60f, 20f), 0f);
+    }
 }

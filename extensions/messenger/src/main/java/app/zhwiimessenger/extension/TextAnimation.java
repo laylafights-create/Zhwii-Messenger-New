@@ -68,6 +68,9 @@ public final class TextAnimation {
     static final float BLUR_DP = 4f;
     /** Whether the combo shows, on unless turned off. */
     static final String COMBO = "text_animation_combo";
+    /** The count's saved size in percent of its normal size. */
+    static final String COMBO_SIZE = "text_animation_combo_size";
+    static final int COMBO_SIZE_MIN = 50, COMBO_SIZE_MAX = 250, COMBO_SIZE_DEFAULT = 100;
     /** A key within this long of the last one keeps the combo going. */
     static final long COMBO_WINDOW_MS = 1500;
     /** How long the counter takes to fade once the combo is lost. */
@@ -151,12 +154,17 @@ public final class TextAnimation {
         return Math.max(BRIGHTNESS_MIN, Math.min(BRIGHTNESS_MAX, percent));
     }
 
-    /** The cursor's color at the saved brightness: fainter under 100%, up to 60% toward white at 150%. */
+    /** How strong the cursor's glow is: 0 up to 100%, then 0 to 1 as the brightness goes from 100% to 150%. */
+    static float glowShare() {
+        return Math.max(0f, Math.min(1f, (brightness() - 100) / 50f));
+    }
+
+    /** The cursor's color at the saved brightness: fainter under 100%, up to 70% toward white at 150% (it also glows, see draw). */
     static int bright(int color) {
         int percent = brightness();
         if (percent == 100) return color;
         if (percent < 100) return withAlpha(color, percent / 100f);
-        return blend(color, Color.WHITE, (percent - 100) / 50f * 0.6f);
+        return blend(color, Color.WHITE, (percent - 100) / 50f * 0.7f);
     }
 
     /** The color the person picked, or null for the theme's accent. */
@@ -183,6 +191,12 @@ public final class TextAnimation {
         } catch (RuntimeException error) {
             return CURSOR_COLOR;
         }
+    }
+
+    static int comboSize() {
+        android.content.SharedPreferences prefs = Settings.preferences;
+        int percent = prefs == null ? COMBO_SIZE_DEFAULT : prefs.getInt(COMBO_SIZE, COMBO_SIZE_DEFAULT);
+        return Math.max(COMBO_SIZE_MIN, Math.min(COMBO_SIZE_MAX, percent));
     }
 
     static boolean comboOn() {
@@ -216,6 +230,11 @@ public final class TextAnimation {
             case 5: return Color.HSVToColor(new float[] {(now / 6) % 360, 0.75f, 1f});
             default: return base;
         }
+    }
+
+    /** Where the count's left edge goes: after the cursor, pulled left so its right edge stays within limit, never before min. */
+    static float countLeft(float wanted, float width, float limit, float min) {
+        return Math.max(min, Math.min(wanted, limit - width));
     }
 
     static int withAlpha(int color, float share) {
@@ -271,6 +290,9 @@ public final class TextAnimation {
         private final EditText edit;
         private final float density;
         private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF haloRect = new RectF();
+        private float haloRadius = -1f;
         private final Random random = new Random();
         private final List<Dust> dust = new ArrayList<>();
         private final List<Appear> appearing = new ArrayList<>();
@@ -293,6 +315,10 @@ public final class TextAnimation {
         private int combo, fadedCombo;
         private long lastHit, popAt, endedAt;
         private boolean popDown;
+        /** Where the count sits: the text offset of the last key, and its place there. It stays put when the cursor moves. */
+        private int anchorOffset = -1;
+        private boolean anchorPending;
+        private float badgeX, badgeY, badgeHeight;
 
         Field(EditText edit) {
             this.edit = edit;
@@ -338,6 +364,8 @@ public final class TextAnimation {
             combo = fadedCombo = 0;
             lastHit = popAt = endedAt = 0;
             popDown = false;
+            anchorOffset = -1;
+            anchorPending = false;
             root = null;
         }
 
@@ -443,6 +471,7 @@ public final class TextAnimation {
             popAt = now;
             popDown = false;
             endedAt = 0;
+            anchorPending = true;
         }
 
         /** Letters deleted: the combo drops by that many, the count squeezes, and the window starts again. */
@@ -453,6 +482,7 @@ public final class TextAnimation {
             popAt = now;
             popDown = true;
             endedAt = 0;
+            anchorPending = true;
         }
 
         private void scatter(Ghost ghost, long now) {
@@ -493,6 +523,13 @@ public final class TextAnimation {
                     }
                 }
                 dust.removeIf(grain -> now - grain.born >= DUST_MS);
+                if (combo > 0 && !anchorPending && anchorOffset >= 0
+                        && (edit.getSelectionStart() != anchorOffset || edit.getSelectionEnd() != anchorOffset)) {
+                    // The cursor was moved by a tap or a drag, not by typing: the count lets go where it stands.
+                    fadedCombo = combo;
+                    endedAt = now;
+                    combo = 0;
+                }
                 if (combo > 0 && now - lastHit > COMBO_WINDOW_MS) {
                     // Too long since the last key: the counter lets go, fading from the moment the window closed.
                     fadedCombo = combo;
@@ -542,6 +579,17 @@ public final class TextAnimation {
                 float ascent = layout.getPaint().ascent(), descent = layout.getPaint().descent();
                 float y = origin[1] + layout.getLineBaseline(line) + ascent;
                 float height = (descent - ascent) * 0.9f;
+                if (anchorPending) {
+                    anchorOffset = offset;
+                    anchorPending = false;
+                }
+                if (anchorOffset >= 0) {
+                    int at2 = Math.min(anchorOffset, layout.getText().length());
+                    int line2 = layout.getLineForOffset(at2);
+                    badgeX = origin[0] + layout.getPrimaryHorizontal(at2);
+                    badgeY = origin[1] + layout.getLineBaseline(line2) + ascent;
+                    badgeHeight = height;
+                }
                 if (x != targetX || y != targetY || height != targetHeight || !cursorPlaced) {
                     targetX = x;
                     targetY = y;
@@ -597,7 +645,23 @@ public final class TextAnimation {
                 halfTall += 5f * density * travel;
             }
             pill.set(centerX - halfWide, centerY - halfTall, centerX + halfWide, centerY + halfTall);
-            dot.setColor(withAlpha(bright(cursorColor(edit.getCurrentTextColor())), blink));
+            int base = cursorColor(edit.getCurrentTextColor());
+            float glow = glowShare();
+            if (glow > 0f && Build.VERSION.SDK_INT >= 28) {
+                // Over 100% the cursor really lights up: a soft halo of its own color grows round a paler core.
+                float radius = (3f + 9f * glow) * density;
+                if (radius != haloRadius) {
+                    halo.setMaskFilter(new BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL));
+                    haloRadius = radius;
+                }
+                halo.setColor(withAlpha(base, blink * (0.45f + 0.55f * glow)));
+                float grow = (1f + 2.5f * glow) * density;
+                haloRect.set(pill.left - grow, pill.top - grow, pill.right + grow, pill.bottom + grow);
+                float haloRound = Math.min(haloRect.width(), haloRect.height()) / 2f;
+                canvas.drawRoundRect(haloRect, haloRound, haloRound, halo);
+                if (glow > 0.5f) canvas.drawRoundRect(haloRect, haloRound, haloRound, halo);
+            }
+            dot.setColor(withAlpha(bright(base), blink));
             float round = Math.min(halfWide, halfTall);
             canvas.drawRoundRect(pill, round, round, dot);
         }
@@ -606,23 +670,34 @@ public final class TextAnimation {
         private void drawCount(Canvas canvas, long now) {
             int shown = combo > 0 ? combo : fadedCombo;
             float fade = combo > 0 ? 1f : endedAt > 0 ? 1f - (now - endedAt) / (float) COMBO_FADE_MS : 0f;
-            if (shown < 1 || fade <= 0f || !cursorPlaced || !edit.hasWindowFocus() || !edit.isShown()) return;
+            if (shown < 1 || fade <= 0f || anchorOffset < 0 || !edit.hasWindowFocus() || !edit.isShown()) return;
             // Hidden once the cursor scrolls out of the box.
             edit.getLocationInWindow(at);
             float top = at[1], bottom = top + edit.getHeight();
             root.getLocationInWindow(at);
-            float middle = cursorY + cursorHeight / 2f;
+            float middle = badgeY + badgeHeight / 2f;
             if (middle < top - at[1] || middle > bottom - at[1]) return;
-            badgeText.setTextSize(edit.getTextSize() * 0.7f);
+            badgeText.setTextSize(edit.getTextSize() * 0.7f * comboSize() / 100f);
             // Glows in the cursor's color, with a paler middle so the digits stay readable.
             int glow = cursorColor(edit.getCurrentTextColor());
             badgeText.setColor(withAlpha(blend(glow, Color.WHITE, 0.5f), fade));
             badgeText.setShadowLayer(8f * density, 0f, 0f, withAlpha(glow, fade));
             String label = "\u00d7" + shown;
             float width = badgeText.measureText(label);
-            float left = Math.min(cursorX + 12f * density, root.getWidth() - width - 6f * density);
+            // Stays inside the box's own text area, so it never lands on a button that sits at the box's edge
+            // (the search icon, the send button). Reading the edge needs the box's place in the overlay.
+            edit.getLocationInWindow(at);
+            float boxLeft = at[0], boxTop = at[1];
+            root.getLocationInWindow(at);
+            boxLeft -= at[0];
+            boxTop -= at[1];
+            float limit = Math.min(root.getWidth(), boxLeft + edit.getWidth() - edit.getTotalPaddingRight()) - 4f * density;
+            float wanted = badgeX + 12f * density;
+            float left = countLeft(wanted, width, limit, boxLeft + edit.getTotalPaddingLeft());
             // Centred on the cursor, which sits in the middle of the line.
-            float baseline = cursorY + cursorHeight / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
+            float baseline = badgeY + badgeHeight / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
+            // No room beside the cursor: it rides just above it instead of covering the box's buttons.
+            if (left < wanted) baseline = Math.max(boxTop + badgeText.getTextSize(), badgeY + badgeHeight * 0.1f);
             float settle = combo > 0 ? 1f - easeOut(Math.min(1f, (now - popAt) / 180f)) : 0f;
             float pop = popDown ? 1f - 0.15f * settle : 1f + 0.15f * settle;
             canvas.save();

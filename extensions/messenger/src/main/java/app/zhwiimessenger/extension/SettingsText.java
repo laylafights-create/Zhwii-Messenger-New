@@ -487,6 +487,8 @@ final class SettingsText {
         ENGLISH.put("text_animation_width_value", "%1$s dp");
         ENGLISH.put("text_animation_brightness", "Cursor brightness");
         ENGLISH.put("text_animation_brightness_value", "%1$d%%");
+        ENGLISH.put("text_animation_combo_size", "Combo size");
+        ENGLISH.put("text_animation_combo_size_value", "%1$d%%");
         ENGLISH.put("text_animation_color", "Cursor color");
         ENGLISH.put("text_animation_color_own", "Theme color");
         ENGLISH.put("text_animation_combo", "Typing combo");

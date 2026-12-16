@@ -10,6 +10,8 @@ text_animation_width	Độ dày con trỏ
 text_animation_width_value	%1$s dp
 text_animation_brightness	Độ sáng con trỏ
 text_animation_brightness_value	%1$d%%
+text_animation_combo_size	Kích thước combo
+text_animation_combo_size_value	%1$d%%
 text_animation_color	Màu con trỏ
 text_animation_color_own	Màu giao diện
 text_animation_combo	Combo khi gõ

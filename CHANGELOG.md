@@ -4,6 +4,14 @@
 
 ### New
 
+- `Text animation` has a `Combo size` slider (`Kích thước combo` in Vietnamese), from 50% to 250% of the count's normal size (100% is as before). It sits under the combo switch and shows on the next thing you type.
+
+- Fixed `Cursor brightness` in `Text animation` only ever making the cursor fainter. Over 100% the cursor now truly lights up: a soft glow of its own color spreads round it and grows with the slider, and its middle goes paler (up to 70% toward white at 150%). Under 100% it still fades.
+
+- Fixed the `Text animation` typing combo following the cursor around. The count now stays where you typed your last key, and it fades away at once if you tap or drag the cursor somewhere else.
+
+- Fixed the `Text animation` typing combo (`x4`, `x16`) drawing over the buttons at the right edge of the message box, such as the search icon. The count now stays inside the box's text area, and when the cursor is too close to the edge it rides just above the cursor instead.
+
 - `Text animation` has a new `Cursor brightness` slider (`Độ sáng con trỏ` in Vietnamese), from 20% to 150%. Under 100% the cursor fades toward the box, over 100% it turns paler, and 100% is as before.
 - `Text animation` has a typing combo (`Combo khi gõ` in Vietnamese). Type fast and a small count like `x4` follows the cursor from the second key in a row, on the text's baseline. It pops on each key, grows a little and takes brighter colors as it climbs: the cursor's color, then amber at 5, orange at 10, pink at 20 and a shifting rainbow at 40, with a soft glow and a sway from orange up. It fades after about a second and a half without a key. Each letter you delete takes one off the count, which squeezes a little, and the count goes away when it falls below 2. A switch under the cursor color turns it off.
 - `Telegram-style look` is closer to Telegram: the top bar and the message box keep their whole room and paint it themselves, with the messages sharp between the glass pieces and blurred inside them, so no solid band Messenger leaves under a bar shows any more. The message box is a capsule drawn inside its box (no margins), the strips at the status bar and the navigation bar show the chat instead of a colour, and the glass is a little clearer.
