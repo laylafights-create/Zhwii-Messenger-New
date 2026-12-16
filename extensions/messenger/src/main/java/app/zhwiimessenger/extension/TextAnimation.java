@@ -3,6 +3,7 @@ package app.zhwiimessenger.extension;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Application;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -10,7 +11,6 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -38,7 +38,7 @@ import java.util.WeakHashMap;
 /**
  * Animates typing: new letters drop in from above out of a blur, deleted ones drift off and break into fine dust, and a
  * pill-shaped cursor in the theme's colour glides after the text, stretching as it travels. Typing fast builds a combo: a small
- * count like x4 sits just after the cursor, pops on each key, takes brighter colors as it climbs and fades once typing
+ * count like x4 sits just after the cursor, pops on each key, stays small and faint, and fades once typing
  * stops. It needs no dex hook. It follows focus on Messenger's own screens and works on any EditText there, except
  * password fields. Chat heads have no activity, so they keep the stock text. Nothing typed is stored or logged.
  * Everything here runs on the main thread.
@@ -49,23 +49,23 @@ public final class TextAnimation {
     static final long STAGGER_MS = 18;
     /** A long paste finishes starting all its letters within this long. */
     static final long MAX_STAGGER_MS = 350;
-    static final long DUST_MS = 700;
+    static final long DUST_MS = 900;
     static final int MAX_APPEAR = 80;
     static final int MAX_GHOSTS = 60;
     static final int DUST_PER_GLYPH = 14;
-    static final int MAX_DUST = 700;
+    static final int MAX_DUST = 900;
     /** Used only when the theme's colour can't be read. */
     static final int CURSOR_COLOR = 0xFF0084FF;
     /** The cursor's saved thickness, in half dp (5 is 2.5 dp), and its saved color. No color saved means the theme's accent. */
     static final String WIDTH = "text_animation_width";
     static final String COLOR = "text_animation_color";
-    static final int WIDTH_MIN = 1, WIDTH_MAX = 16, WIDTH_DEFAULT = 5;
+    static final int WIDTH_MIN = 1, WIDTH_MAX = 16, WIDTH_DEFAULT = 11;
     /** The cursor's saved brightness in percent: below 100 it fades toward the box, above 100 it turns paler. */
     static final String BRIGHTNESS = "text_animation_brightness";
     static final int BRIGHTNESS_MIN = 20, BRIGHTNESS_MAX = 150, BRIGHTNESS_DEFAULT = 100;
     /** How far above its line a new letter starts, in text sizes, and how soft it is at first, in dp. */
-    static final float DROP = 0.6f;
-    static final float BLUR_DP = 3f;
+    static final float DROP = 1.1f;
+    static final float BLUR_DP = 4f;
     /** Whether the combo shows, on unless turned off. */
     static final String COMBO = "text_animation_combo";
     /** A key within this long of the last one keeps the combo going. */
@@ -244,14 +244,11 @@ public final class TextAnimation {
 
         @Override public void updateDrawState(TextPaint paint) {
             float shown = easeOut(progress);
-            int color = paint.getColor();
-            paint.setAlpha(Math.round(paint.getAlpha() * (0.15f + 0.85f * shown)));
+            paint.setAlpha(Math.round(paint.getAlpha() * (0.2f + 0.8f * shown)));
             paint.baselineShift += Math.round(rise * (1f - shown));
-            // A glow of the letter's own colour that closes up as it lands reads as a blur. Older phones skip it.
+            // The letter itself starts out of focus and sharpens as it lands. Older phones skip it.
             if (Build.VERSION.SDK_INT >= 28 && blur > 0f && shown < 1f) {
-                paint.setShadowLayer(Math.max(0.1f, blur * (1f - shown)), 0f, 0f,
-                        Color.argb(Math.round(Color.alpha(color) * 0.9f * (1f - shown)), Color.red(color),
-                                Color.green(color), Color.blue(color)));
+                paint.setMaskFilter(new BlurMaskFilter(Math.max(0.1f, blur * (1f - shown)), BlurMaskFilter.Blur.NORMAL));
             }
         }
     }
@@ -275,7 +272,6 @@ public final class TextAnimation {
         private final float density;
         private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Random random = new Random();
-        private final List<Ghost> ghosts = new ArrayList<>();
         private final List<Dust> dust = new ArrayList<>();
         private final List<Appear> appearing = new ArrayList<>();
         private final List<Ghost> pending = new ArrayList<>();
@@ -301,7 +297,6 @@ public final class TextAnimation {
         Field(EditText edit) {
             this.edit = edit;
             density = edit.getResources().getDisplayMetrics().density;
-            badgeText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             badgeText.setTextAlign(Paint.Align.LEFT);
         }
 
@@ -338,7 +333,6 @@ public final class TextAnimation {
             Editable text = edit.getText();
             for (Appear span : appearing) text.removeSpan(span);
             appearing.clear();
-            ghosts.clear();
             dust.clear();
             pending.clear();
             combo = fadedCombo = 0;
@@ -410,11 +404,8 @@ public final class TextAnimation {
                 for (Ghost ghost : pending) {
                     long place = ghost.born;
                     if (place < kept[0] || place >= removed - kept[1]) continue;
-                    ghost.born = now;
-                    ghosts.add(ghost);
                     scatter(ghost, now);
                 }
-                while (ghosts.size() > MAX_GHOSTS) ghosts.remove(0);
                 int from = start + kept[0], to = start + added - kept[1];
                 if (to > from && s instanceof Editable) appear((Editable) s, from, to, now);
                 // Letters really gone, not just rewritten by the keyboard.
@@ -471,8 +462,8 @@ public final class TextAnimation {
                 grain.x = ghost.x + random.nextFloat() * ghost.width;
                 grain.y = ghost.top + (0.2f + 0.6f * random.nextFloat()) * (ghost.bottom - ghost.top);
                 // Speeds are in dp a second: a fine spray that drifts to the right and spreads up and down.
-                grain.vx = (random.nextFloat() * 130f - 20f) * density;
-                grain.vy = (random.nextFloat() * 110f - 65f) * density;
+                grain.vx = (random.nextFloat() * 120f - 45f) * density;
+                grain.vy = (random.nextFloat() * 110f - 55f) * density;
                 grain.radius = (0.35f + 0.65f * random.nextFloat()) * density;
                 grain.born = now;
                 dust.add(grain);
@@ -501,7 +492,6 @@ public final class TextAnimation {
                         text.setSpan(span, start, end, Editable.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                 }
-                ghosts.removeIf(ghost -> now - ghost.born >= DUST_MS);
                 dust.removeIf(grain -> now - grain.born >= DUST_MS);
                 if (combo > 0 && now - lastHit > COMBO_WINDOW_MS) {
                     // Too long since the last key: the counter lets go, fading from the moment the window closed.
@@ -514,7 +504,7 @@ public final class TextAnimation {
                 invalidateSelf();
                 boolean comboing = combo > 0 || endedAt > 0;
                 // Idle, it only wakes to blink the cursor.
-                schedule(gliding || comboing || !appearing.isEmpty() || !ghosts.isEmpty() || !dust.isEmpty() ? 0 : 250);
+                schedule(gliding || comboing || !appearing.isEmpty() || !dust.isEmpty() ? 0 : 33);
             } catch (RuntimeException error) {
                 Settings.hookFailed(KEY, "Can't draw the text animation", error);
                 stop();
@@ -574,36 +564,19 @@ public final class TextAnimation {
         @Override public void draw(Canvas canvas) {
             if (!running) return;
             long now = SystemClock.uptimeMillis();
-            if (ghostPaint != null) {
-                int color = edit.getCurrentTextColor();
-                for (Ghost ghost : ghosts) {
-                    float t = (now - ghost.born) / (float) DUST_MS;
-                    float fade = Math.max(0f, 1f - 1.6f * t);
-                    ghostPaint.clearShadowLayer();
-                    ghostPaint.setColor(color);
-                    ghostPaint.setAlpha(Math.round(Color.alpha(color) * fade));
-                    if (Build.VERSION.SDK_INT >= 28 && t > 0f) {
-                        ghostPaint.setShadowLayer(Math.max(0.1f, BLUR_DP * density * Math.min(1f, 1.5f * t)), 0f, 0f,
-                                Color.argb(Math.round(Color.alpha(color) * fade), Color.red(color),
-                                        Color.green(color), Color.blue(color)));
-                    }
-                    canvas.drawText(ghost.text, ghost.x + 14 * density * easeOut(t),
-                            ghost.baseline - 8 * density * easeOut(t), ghostPaint);
-                }
-                dot.setColor(color);
-                for (Dust grain : dust) {
-                    float t = Math.min(1f, (now - grain.born) / (float) DUST_MS);
-                    float seconds = (now - grain.born) / 1000f;
-                    dot.setAlpha(Math.round(Color.alpha(color) * (1f - t)));
-                    canvas.drawCircle(grain.x + grain.vx * seconds, grain.y + grain.vy * seconds,
-                            grain.radius * (1f - 0.5f * t), dot);
-                }
+            int ink = edit.getCurrentTextColor();
+            for (Dust grain : dust) {
+                float t = Math.max(0f, Math.min(1f, (now - grain.born) / (float) DUST_MS));
+                float seconds = (now - grain.born) / 1000f;
+                dot.setColor(withAlpha(ink, 1f - t * t));
+                canvas.drawCircle(grain.x + grain.vx * seconds, grain.y + grain.vy * seconds,
+                        grain.radius * (1f - 0.4f * t), dot);
             }
             drawCount(canvas, now);
             if (!ownCursor || !cursorPlaced || !edit.isCursorVisible() || !edit.hasWindowFocus() || !edit.isShown()
                     || edit.getSelectionStart() != edit.getSelectionEnd()) return;
             long still = now - movedAt;
-            if (still > 500 && (still / 500) % 2 == 0) return;
+            float blink = still <= 500 ? 1f : 0.5f + 0.5f * (float) Math.cos((still - 500) % 1000 * Math.PI / 500);
             // Hidden once it scrolls out of the box.
             edit.getLocationInWindow(at);
             float top = at[1], bottom = top + edit.getHeight();
@@ -612,21 +585,19 @@ public final class TextAnimation {
             if (middle < top - at[1] || middle > bottom - at[1]) return;
             // Squashes and stretches like a drop: along the way it is going it gets longer, across it gets thinner.
             float dx = targetX - cursorX, dy = targetY - cursorY;
-            float travel = Math.min(1f, (float) Math.hypot(dx, dy) / (28 * density));
+            // Typing keeps the upright pill; only a longer jump squashes it.
+            float travel = Math.max(0f, Math.min(1f, ((float) Math.hypot(dx, dy) - 12 * density) / (50 * density)));
             float half = widthSteps() * 0.25f * density;
             float halfWide = half, halfTall = cursorHeight / 2f;
             float centerX = cursorX, centerY = cursorY + halfTall;
-            // Only a slight stretch along the way it goes, and never shorter or fatter, so typing and deleting keep the
-            // thickness that was picked.
             if (Math.abs(dx) >= Math.abs(dy)) {
-                halfWide = half + Math.min(4f * density, 1.5f * half) * travel;
-                centerX += dx * 0.15f;
+                halfWide += 9f * density * travel;
+                halfTall *= 1f - 0.55f * travel;
             } else {
-                halfTall += 4f * density * travel;
-                centerY += dy * 0.15f;
+                halfTall += 5f * density * travel;
             }
             pill.set(centerX - halfWide, centerY - halfTall, centerX + halfWide, centerY + halfTall);
-            dot.setColor(bright(cursorColor(edit.getCurrentTextColor())));
+            dot.setColor(withAlpha(bright(cursorColor(edit.getCurrentTextColor())), blink));
             float round = Math.min(halfWide, halfTall);
             canvas.drawRoundRect(pill, round, round, dot);
         }
@@ -635,33 +606,29 @@ public final class TextAnimation {
         private void drawCount(Canvas canvas, long now) {
             int shown = combo > 0 ? combo : fadedCombo;
             float fade = combo > 0 ? 1f : endedAt > 0 ? 1f - (now - endedAt) / (float) COMBO_FADE_MS : 0f;
-            if (shown < COMBO_MIN_SHOW || fade <= 0f || !cursorPlaced || !edit.hasWindowFocus() || !edit.isShown()) return;
+            if (shown < 1 || fade <= 0f || !cursorPlaced || !edit.hasWindowFocus() || !edit.isShown()) return;
             // Hidden once the cursor scrolls out of the box.
             edit.getLocationInWindow(at);
             float top = at[1], bottom = top + edit.getHeight();
             root.getLocationInWindow(at);
             float middle = cursorY + cursorHeight / 2f;
             if (middle < top - at[1] || middle > bottom - at[1]) return;
-            int level = tier(shown);
-            int color = comboColor(level, cursorColor(edit.getCurrentTextColor()), now);
-            badgeText.setTextSize(edit.getTextSize() * (0.6f + 0.05f * (level - 1)));
-            badgeText.setColor(withAlpha(color, (level == 1 ? 0.8f : 0.95f) * fade));
-            if (level >= 3 && Build.VERSION.SDK_INT >= 28) badgeText.setShadowLayer(4f * density, 0f, 0f, withAlpha(color, 0.6f * fade));
-            else badgeText.clearShadowLayer();
-            String label = "x" + shown;
+            badgeText.setTextSize(edit.getTextSize() * 0.7f);
+            // Glows in the cursor's color, with a paler middle so the digits stay readable.
+            int glow = cursorColor(edit.getCurrentTextColor());
+            badgeText.setColor(withAlpha(blend(glow, Color.WHITE, 0.5f), fade));
+            badgeText.setShadowLayer(8f * density, 0f, 0f, withAlpha(glow, fade));
+            String label = "\u00d7" + shown;
             float width = badgeText.measureText(label);
-            float left = Math.min(cursorX + 8f * density, root.getWidth() - width - 6f * density);
-            float baseline = cursorY - edit.getPaint().ascent();
-            // A little bigger on each key, then it settles. From level 3 it also sways.
+            float left = Math.min(cursorX + 12f * density, root.getWidth() - width - 6f * density);
+            // Centred on the cursor, which sits in the middle of the line.
+            float baseline = cursorY + cursorHeight / 2f - (badgeText.ascent() + badgeText.descent()) / 2f;
             float settle = combo > 0 ? 1f - easeOut(Math.min(1f, (now - popAt) / 180f)) : 0f;
-            float pop = popDown ? 1f - 0.3f * settle : 1f + 0.4f * settle;
-            float sway = level >= 3 ? (float) Math.sin(now / 120.0) * (level - 2) * 2f : 0f;
+            float pop = popDown ? 1f - 0.15f * settle : 1f + 0.15f * settle;
             canvas.save();
-            canvas.rotate(sway, left, baseline);
             canvas.scale(pop, pop, left, baseline);
             canvas.drawText(label, left, baseline, badgeText);
             canvas.restore();
-            badgeText.clearShadowLayer();
         }
 
         @Override public void onViewAttachedToWindow(View view) {
